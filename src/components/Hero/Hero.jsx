@@ -36,7 +36,7 @@ export default function Hero() {
                 <ArrowRight className="w-5 h-5" />
               </a>
               <a 
-                href="#contact" 
+                href="#services" 
                 className="w-full sm:w-auto px-8 py-4 rounded-lg bg-white text-slate-800 font-bold border-2 border-slate-200 hover:border-slate-800 transition-all duration-300 flex items-center justify-center"
               >
                 Hire Me
@@ -45,7 +45,7 @@ export default function Hero() {
           </div>
 
           {/* Right Column: Profile Image */}
-          <div className="w-full lg:w-1/2 relative">
+          <div className="w-full max-w-sm md:max-w-md lg:max-w-none lg:w-1/2 mx-auto relative">
             
             {/* Decorative background blur to make the image pop off the page */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[110%] h-[110%] bg-linear-to-tr from-blue-100 to-orange-50 rounded-full blur-3xl -z-10 opacity-70"></div>

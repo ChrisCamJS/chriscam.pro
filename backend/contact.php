@@ -1,62 +1,58 @@
 <?php
-// Handle CORS and preflight requests for the React frontend
-header("Access-Control-Allow-Origin: *"); // Tighten this to 'https://chriscam.pro' once live!
-header("Content-Type: application/json; charset=UTF-8");
-header("Access-Control-Allow-Methods: POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
+declare(strict_types=1);
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit();
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/lib/http.php';
+
+applyCorsHeaders();
+
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    jsonError('Method not allowed.', 405);
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(["message" => "Method not allowed."]);
-    exit();
+$data = getJsonBody();
+
+// Honeypot check
+if (!empty($data['botcheck'])) {
+    jsonResponse(['message' => 'Message sent.']);
 }
 
-// Get the raw POST data from the React fetch API
-$data = json_decode(file_get_contents("php://input"));
+$name = cleanString($data['name'] ?? '', 120);
+$email = filter_var(trim((string) ($data['email'] ?? '')), FILTER_VALIDATE_EMAIL);
+$message = cleanString($data['message'] ?? '', 5000);
 
-// HONEYPOT CHECK
-// If the botcheck field has ANY content, silently accept it without sending an email
-if (!empty($data->botcheck)) {
-    http_response_code(200);
-    echo json_encode(["message" => "Message sent."]);
-    exit();
+if ($name === '' || !$email || $message === '') {
+    jsonError('Invalid input data.', 400);
 }
 
-// Sanitize inputs heavily
-$name = htmlspecialchars(strip_tags(trim($data->name ?? '')));
-$email = filter_var(trim($data->email ?? ''), FILTER_SANITIZE_EMAIL);
-$message = htmlspecialchars(strip_tags(trim($data->message ?? '')));
-
-// Validate data
-if (empty($name) || empty($email) || empty($message) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    http_response_code(400);
-    echo json_encode(["message" => "Invalid input data."]);
-    exit();
+$savedToDb = false;
+try {
+    require_once __DIR__ . '/lib/db.php';
+    $stmt = db()->prepare(
+        'INSERT INTO contact_submissions (name, email, message, status) VALUES (?, ?, ?, "new")'
+    );
+    $stmt->execute([$name, $email, $message]);
+    $savedToDb = true;
+} catch (Throwable $e) {
+    error_log('contact.php DB save skipped: ' . $e->getMessage());
 }
 
-// Set up the email parameters
-$to = "chris@maracentral.com";
-$subject = "New Lead from ChrisCam.pro - $name";
+$to = env('ADMIN_EMAIL', 'chris@maracentral.com');
+$from = env('MAIL_FROM', 'noreply@chriscam.pro');
+$subject = "New Lead from ChrisCam.pro - {$name}";
 $body = "You have received a new message from your portfolio website.\n\n";
-$body .= "Name: $name\n";
-$body .= "Email: $email\n\n";
-$body .= "Message:\n$message\n";
+$body .= "Name: {$name}\n";
+$body .= "Email: {$email}\n\n";
+$body .= "Message:\n{$message}\n";
 
-$headers = "From: noreply@chriscam.pro\r\n";
-$headers .= "Reply-To: $email\r\n";
-$headers .= "X-Mailer: PHP/" . phpversion();
+$headers = "From: {$from}\r\n";
+$headers .= "Reply-To: {$email}\r\n";
+$headers .= 'X-Mailer: PHP/' . phpversion();
 
-// Send the email and return a JSON response to React
-if (mail($to, $subject, $body, $headers)) {
-    http_response_code(200);
-    echo json_encode(["message" => "Message sent successfully."]);
-} else {
-    http_response_code(500);
-    echo json_encode(["message" => "Server error. Unable to send email."]);
+$mailSent = @mail($to, $subject, $body, $headers);
+
+if ($savedToDb || $mailSent) {
+    jsonResponse(['message' => 'Message sent successfully.', 'saved' => $savedToDb, 'emailed' => $mailSent], 200);
 }
-?>
+
+jsonError('Server error. Unable to send or store message.', 500);

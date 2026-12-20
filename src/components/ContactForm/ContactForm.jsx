@@ -1,16 +1,15 @@
+// src/components/ContactForm/ContactForm.jsx
 import { useState } from 'react';
 import { Send, User, Mail, MessageSquare, CheckCircle, AlertCircle } from 'lucide-react';
-// Note: If you want to use your custom ToastContext here, you can import it and swap out the 'status' state!
+import { apiClient } from '../../services/api';
 
 export default function ContactForm() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     message: '',
-    botcheck: '' // The invisible honeypot trap
+    botcheck: '',
   });
-  
-  // Tracks form state: 'idle', 'submitting', 'success', 'error'
   const [status, setStatus] = useState('idle');
 
   const handleChange = (e) => {
@@ -19,8 +18,7 @@ export default function ContactForm() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
-    // Honeypot Check: If a bot filled this in, we silently pretend it worked
+
     if (formData.botcheck) {
       setStatus('success');
       return;
@@ -29,22 +27,10 @@ export default function ContactForm() {
     setStatus('submitting');
 
     try {
-      // Pointing to the PHP script we will create next
-      const response = await fetch('/backend/contact.php', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData)
-      });
-
-      if (response.ok) {
-        setStatus('success');
-        setFormData({ name: '', email: '', message: '', botcheck: '' });
-      } else {
-        setStatus('error');
-      }
-    } catch (error) {
+      await apiClient.post('/contact', formData);
+      setStatus('success');
+      setFormData({ name: '', email: '', message: '', botcheck: '' });
+    } catch {
       setStatus('error');
     }
   };
@@ -63,7 +49,8 @@ export default function ContactForm() {
               <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
               <h3 className="text-2xl font-bold text-text-main mb-2">Message Sent!</h3>
               <p className="text-text-muted">I'll be in touch with you shortly.</p>
-              <button 
+              <button
+                type="button"
                 onClick={() => setStatus('idle')}
                 className="mt-6 text-primary hover:text-orange-500 font-semibold transition-colors"
               >
@@ -72,18 +59,16 @@ export default function ContactForm() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
-              
-              {/* Honeypot Field - Visually hidden from users but visible to screen readers/bots */}
               <div className="opacity-0 absolute -z-10" aria-hidden="true">
                 <label htmlFor="botcheck">Do not fill this out if you are human</label>
-                <input 
-                  type="text" 
-                  name="botcheck" 
-                  id="botcheck" 
-                  value={formData.botcheck} 
-                  onChange={handleChange} 
-                  tabIndex="-1" 
-                  autoComplete="off" 
+                <input
+                  type="text"
+                  name="botcheck"
+                  id="botcheck"
+                  value={formData.botcheck}
+                  onChange={handleChange}
+                  tabIndex="-1"
+                  autoComplete="off"
                 />
               </div>
 
@@ -133,7 +118,7 @@ export default function ContactForm() {
                     onChange={handleChange}
                     className="w-full pl-10 pr-4 py-3 rounded-lg border border-border bg-white focus:ring-2 focus:ring-primary focus:border-primary transition-all outline-none resize-none"
                     placeholder="Tell me about your project..."
-                  ></textarea>
+                  />
                 </div>
               </div>
 
