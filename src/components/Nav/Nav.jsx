@@ -1,5 +1,5 @@
 // src/components/Nav/Nav.jsx
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, Code2, ShoppingCart, User, ShieldCheck, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -7,10 +7,37 @@ import { useCart } from '../../context/CartContext';
 
 export default function Nav() {
   const [isOpen, setIsOpen] = useState(false);
+  const navRef = useRef(null);
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { itemCount, setIsOpen: setCartOpen } = useCart();
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event) => {
+      if (navRef.current && !navRef.current.contains(event.target)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   const handleSectionClick = (hash) => {
     setIsOpen(false);
@@ -33,7 +60,7 @@ export default function Nav() {
   };
 
   return (
-    <nav className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-border shadow-sm">
+    <nav ref={navRef} className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-border shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex justify-between items-center h-20">
           {/* Brand */}

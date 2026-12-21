@@ -1,5 +1,6 @@
 // src/pages/AccountPage.jsx
 import { useEffect, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Palette,
   Eye,
@@ -14,10 +15,14 @@ import {
   FileArchive,
   FolderUp,
   Download,
+  CreditCard,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { apiClient, formatCurrency } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import WebsitePreview from '../components/WebsitePreview/WebsitePreview';
 
@@ -55,8 +60,10 @@ const EMPTY_PROFILE = {
 };
 
 export default function AccountPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const { clearCart } = useCart();
   const { addToast } = useToast();
+  const navigate = useNavigate();
   const [tab, setTab] = useState('profile'); // 'profile' | 'preview' | 'orders'
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [assets, setAssets] = useState([]);
@@ -65,6 +72,42 @@ export default function AccountPage() {
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadingType, setUploadingType] = useState(null);
+  const [openingPortal, setOpeningPortal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText !== 'DELETE') return;
+    setDeletingAccount(true);
+    try {
+      await apiClient.delete('/profile');
+      clearCart();
+      logout();
+      addToast('Your account has been permanently deleted.', 'info');
+      navigate('/', { replace: true });
+    } catch (err) {
+      addToast(err.message || 'Could not delete account.', 'error');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
+  const openBillingPortal = async () => {
+    setOpeningPortal(true);
+    try {
+      const res = await apiClient.post('/billing/portal', {});
+      if (res?.url) {
+        window.location.href = res.url;
+        return;
+      }
+      addToast('Unable to open Stripe Billing Portal.', 'error');
+    } catch (err) {
+      addToast(err.message || 'Could not open billing portal.', 'error');
+    } finally {
+      setOpeningPortal(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -697,6 +740,30 @@ export default function AccountPage() {
                     Save Branding Profile
                   </button>
                 </div>
+
+                {/* Danger Zone */}
+                <div className="bg-red-50/60 border border-red-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="font-bold text-red-800 flex items-center gap-2">
+                      <AlertTriangle className="w-5 h-5" />
+                      Delete Account
+                    </h3>
+                    <p className="text-sm text-red-700/90 mt-1">
+                      Permanently delete your account, business profile, uploaded files, and order history. This cannot be undone.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteConfirmText('');
+                      setShowDeleteModal(true);
+                    }}
+                    className="px-4 py-2.5 rounded-lg bg-red-600 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-red-700 transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Account
+                  </button>
+                </div>
               </form>
             )}
 
@@ -780,6 +847,28 @@ export default function AccountPage() {
             {/* Tab 3: Order History */}
             {tab === 'orders' && (
               <div className="space-y-4">
+                <div className="bg-surface rounded-2xl border border-border p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                  <div>
+                    <h3 className="font-bold text-text-main">Subscriptions & Billing</h3>
+                    <p className="text-sm text-text-muted">
+                      Cancel a recurring plan, update your payment method, or download invoices securely via Stripe.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openBillingPortal}
+                    disabled={openingPortal}
+                    className="px-4 py-2.5 rounded-lg bg-slate-900 text-white font-semibold text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors shrink-0 disabled:opacity-60"
+                  >
+                    {openingPortal ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CreditCard className="w-4 h-4" />
+                    )}
+                    Manage / Cancel Subscription
+                  </button>
+                </div>
+
                 {orders.length === 0 ? (
                   <div className="bg-surface rounded-2xl border border-border p-12 text-center">
                     <Package className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -835,6 +924,70 @@ export default function AccountPage() {
           </>
         )}
       </div>
+
+      {/* Delete Account Warning Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Close modal"
+            onClick={() => setShowDeleteModal(false)}
+            className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs"
+          />
+          <div className="relative bg-surface rounded-2xl shadow-2xl border border-red-200 w-full max-w-md p-6 z-10 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-red-700">
+                <AlertTriangle className="w-6 h-6 shrink-0" />
+                <h2 className="text-lg font-bold">Delete Your Account?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="p-1 rounded-lg text-text-muted hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-sm text-text-muted leading-relaxed">
+              This will permanently remove your account (<span className="font-semibold text-text-main">{user?.email}</span>),
+              your branding profile, all uploaded logos/images/archives, and your order history.
+            </p>
+            <div className="text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3">
+              If you have an active recurring subscription (like Ongoing Maintenance), please cancel it first in <strong>My Orders → Manage / Cancel Subscription</strong>.
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-text-main mb-1.5">
+                Type <span className="font-mono text-red-600">DELETE</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                className="w-full px-3 py-2 rounded-lg border border-border bg-white text-sm font-mono focus:ring-2 focus:ring-red-500 outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="px-4 py-2 rounded-lg border border-border text-sm font-semibold hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteConfirmText !== 'DELETE' || deletingAccount}
+                onClick={handleDeleteAccount}
+                className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-bold flex items-center gap-1.5 hover:bg-red-700 disabled:opacity-50"
+              >
+                {deletingAccount ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                Permanently Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

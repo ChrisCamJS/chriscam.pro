@@ -2,46 +2,51 @@ import { useState, useEffect } from 'react';
 import { ArrowUp } from 'lucide-react';
 
 const ScrollToTop = () => {
-    // Initializing to false prevents the button from flashing on initial page load
     const [isVisible, setIsVisible] = useState(false);
+    const [bottomOffset, setBottomOffset] = useState(20);
 
     useEffect(() => {
-        const handleScroll = () => {
-            // Show the button once the user scrolls down 300 pixels
-            if (window.scrollY > 300) {
-                setIsVisible(true);
+        const updatePosition = () => {
+            setIsVisible(window.scrollY > 300);
+
+            const footer = document.querySelector('footer');
+            if (footer) {
+                const rect = footer.getBoundingClientRect();
+                const overlap = Math.max(0, window.innerHeight - rect.top);
+                setBottomOffset(20 + overlap);
             } else {
-                setIsVisible(false);
+                setBottomOffset(20);
             }
         };
 
-        // Passive event listener improves scrolling performance
-        window.addEventListener('scroll', handleScroll, { passive: true });
+        updatePosition();
+        window.addEventListener('scroll', updatePosition, { passive: true });
+        window.addEventListener('resize', updatePosition, { passive: true });
 
-        // Cleanup function to prevent memory leaks if the component unmounts
         return () => {
-            window.removeEventListener('scroll', handleScroll);
+            window.removeEventListener('scroll', updatePosition);
+            window.removeEventListener('resize', updatePosition);
         };
     }, []);
 
     const handleClick = () => {
         window.scrollTo({
             top: 0,
-            behavior: 'smooth'
+            behavior: 'smooth',
         });
     };
 
     return (
-        // The fixed positioning keeps it locked to the bottom right of the viewport
-        <button 
-            type='button' 
+        <button
+            type="button"
             onClick={handleClick}
             aria-label="Scroll to top"
-            className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 px-5 py-3 rounded-lg text-white bg-slate-600 shadow-md transition-all duration-300 ease-in-out hover:bg-orange-500 hover:-translate-y-1 ${
-                isVisible ? 'opacity-90 visible' : 'opacity-0 invisible pointer-events-none'
+            style={{ bottom: `${bottomOffset}px` }}
+            className={`fixed right-5 z-40 flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-lg text-white bg-slate-700/95 shadow-md transition-opacity duration-300 ease-in-out hover:bg-orange-500 ${
+                isVisible ? 'opacity-95 visible' : 'opacity-0 invisible pointer-events-none'
             }`}
         >
-            <span>Scroll to Top</span>
+            <span className="hidden sm:inline">Scroll to Top</span>
             <ArrowUp className="w-5 h-5" />
         </button>
     );

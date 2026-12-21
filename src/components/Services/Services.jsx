@@ -34,6 +34,44 @@ export default function Services() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {services.map((service) => {
             const isCustom = service.billing_type === 'custom' || !service.price_cents;
+            if (isCustom) {
+              return (
+                <div
+                  key={service.id}
+                  className="md:col-span-2 lg:col-span-3 bg-linear-to-r from-slate-900 via-slate-800 to-blue-950 text-white p-8 sm:p-10 rounded-2xl shadow-lg border border-slate-700 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-5 max-w-3xl">
+                    <div className="bg-orange-500/20 border border-orange-400/30 w-16 h-16 rounded-xl flex items-center justify-center shrink-0">
+                      <ServiceIcon name={service.icon} className="w-8 h-8 text-orange-400" />
+                    </div>
+                    <div>
+                      <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 mb-2">
+                        Tailored Solution
+                      </span>
+                      <h3 className="text-2xl sm:text-3xl font-bold text-white mb-2">
+                        {service.title}
+                      </h3>
+                      <p className="text-slate-300 text-base leading-relaxed">
+                        {service.description}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
+                    <div className="text-xl font-bold text-orange-400">
+                      {service.price_label}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={scrollToContact}
+                      className="w-full sm:w-auto px-7 py-3 rounded-xl bg-orange-500 text-white font-bold flex items-center justify-center gap-2 hover:bg-orange-600 transition-colors shadow-md"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      Request Quote
+                    </button>
+                  </div>
+                </div>
+              );
+            }
             return (
               <div
                 key={service.id}
@@ -50,25 +88,14 @@ export default function Services() {
                   <div className="text-lg font-semibold text-primary">
                     {service.price_label}
                   </div>
-                  {isCustom ? (
-                    <button
-                      type="button"
-                      onClick={scrollToContact}
-                      className="w-full py-2.5 px-4 rounded-lg border border-primary text-primary font-semibold flex items-center justify-center gap-2 hover:bg-blue-50 transition-colors"
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                      Request Quote
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleAddToCart(service)}
-                      className="w-full py-2.5 px-4 rounded-lg bg-primary text-white font-semibold flex items-center justify-center gap-2 hover:bg-primary-hover transition-colors shadow-xs"
-                    >
-                      <ShoppingCart className="w-4 h-4" />
-                      Add to Cart
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleAddToCart(service)}
+                    className="w-full py-2.5 px-4 rounded-lg bg-primary text-white font-semibold flex items-center justify-center gap-2 hover:bg-primary-hover transition-colors shadow-xs"
+                  >
+                    <ShoppingCart className="w-4 h-4" />
+                    Add to Cart
+                  </button>
                 </div>
               </div>
             );

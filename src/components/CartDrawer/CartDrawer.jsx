@@ -47,18 +47,18 @@ export default function CartDrawer() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <div className="fixed inset-0 z-50 flex justify-end items-start sm:items-center p-3 sm:p-6">
       {/* Backdrop */}
       <button
         type="button"
         aria-label="Close cart"
         onClick={() => setIsOpen(false)}
-        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs cursor-pointer"
       />
 
-      {/* Panel */}
-      <aside className="relative w-full max-w-md bg-surface h-full shadow-2xl flex flex-col z-10">
-        <div className="flex items-center justify-between px-6 py-5 border-b border-border">
+      {/* Floating Slide-Over Panel */}
+      <aside className="relative w-full max-w-md max-h-[90vh] sm:max-h-[85vh] bg-surface rounded-2xl border border-border shadow-2xl flex flex-col overflow-hidden z-10">
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-border bg-surface">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-5 h-5 text-primary" />
             <h2 className="text-lg font-bold text-text-main">Your Cart</h2>

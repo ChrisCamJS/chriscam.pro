@@ -368,6 +368,31 @@ try {
         jsonResponse(['profile' => $updated, 'message' => 'Design brief submitted for review!']);
     }
 
+    if ($method === 'DELETE' && $route === '/profile') {
+        $user = requireAuth();
+        if (($user['role'] ?? '') === 'admin') {
+            jsonError('Admin accounts cannot be deleted from the Client Portal.', 403);
+        }
+
+        $userId = (int) $user['id'];
+
+        // Delete uploaded asset files from disk
+        $assetsStmt = db()->prepare('SELECT file_path FROM brand_assets WHERE user_id = ?');
+        $assetsStmt->execute([$userId]);
+        foreach ($assetsStmt->fetchAll() as $asset) {
+            $path = (string) ($asset['file_path'] ?? '');
+            if (str_starts_with($path, '/backend/uploads/')) {
+                $fullPath = dirname(__DIR__, 2) . $path;
+                if (is_file($fullPath)) {
+                    @unlink($fullPath);
+                }
+            }
+        }
+
+        db()->prepare('DELETE FROM users WHERE id = ?')->execute([$userId]);
+        jsonResponse(['message' => 'Your account has been permanently deleted.']);
+    }
+
     // ---------------------------------------------------------
     // Stripe Checkout & Orders
     // ---------------------------------------------------------
@@ -534,6 +559,9 @@ try {
                     ->execute([$session['payment_intent'] ?? null, (int) $order['id']]);
                 $order['status'] = 'paid';
             }
+            if (!empty($session['customer'])) {
+                saveUserStripeCustomerId((int) $user['id'], (string) $session['customer']);
+            }
         }
 
         jsonResponse(['order' => formatOrderRow($order)]);
@@ -545,6 +573,42 @@ try {
         $stmt->execute([(int) $user['id']]);
         $orders = array_map('formatOrderRow', $stmt->fetchAll());
         jsonResponse(['items' => $orders]);
+    }
+
+    if ($method === 'POST' && $route === '/billing/portal') {
+        $user = requireAuth();
+        if (!isStripeConfigured()) {
+            jsonError('Stripe is not configured yet.', 503);
+        }
+
+        ensureStripeCustomerColumn();
+        $stmt = db()->prepare('SELECT stripe_customer_id FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([(int) $user['id']]);
+        $customerId = (string) ($stmt->fetchColumn() ?: '');
+
+        // Fallback for subscribers who checked out before stripe_customer_id was stored
+        if ($customerId === '') {
+            $lookup = stripeRequest('GET', 'customers', [
+                'email' => $user['email'],
+                'limit' => 1,
+            ]);
+            if (!empty($lookup['data'][0]['id'])) {
+                $customerId = (string) $lookup['data'][0]['id'];
+                saveUserStripeCustomerId((int) $user['id'], $customerId);
+            }
+        }
+
+        if ($customerId === '') {
+            jsonError('No Stripe billing profile was found for your account yet. Place an order first to manage subscriptions or invoices.', 404);
+        }
+
+        $appUrl = rtrim((string) env('APP_URL', 'http://localhost:5173'), '/');
+        $portal = stripeRequest('POST', 'billing_portal/sessions', [
+            'customer' => $customerId,
+            'return_url' => "{$appUrl}/account",
+        ]);
+
+        jsonResponse(['url' => $portal['url']]);
     }
 
     // ---------------------------------------------------------
@@ -570,6 +634,10 @@ try {
             db()->prepare(
                 'UPDATE orders SET status = "paid", stripe_payment_intent_id = ? WHERE stripe_session_id = ?'
             )->execute([$obj['payment_intent'] ?? null, $obj['id']]);
+
+            if (!empty($obj['customer']) && !empty($obj['metadata']['user_id'])) {
+                saveUserStripeCustomerId((int) $obj['metadata']['user_id'], (string) $obj['customer']);
+            }
         } elseif ($type === 'checkout.session.expired' && !empty($obj['id'])) {
             db()->prepare(
                 'UPDATE orders SET status = "cancelled" WHERE stripe_session_id = ? AND status = "pending"'
@@ -1153,6 +1221,25 @@ function formatOrderRow(array $row): array
         ], $items),
         'created_at' => $row['created_at'],
     ];
+}
+
+function ensureStripeCustomerColumn(): void
+{
+    $pdo = db();
+    $col = $pdo->query("SHOW COLUMNS FROM users LIKE 'stripe_customer_id'")->fetch();
+    if (!$col) {
+        $pdo->exec('ALTER TABLE users ADD COLUMN stripe_customer_id VARCHAR(255) NULL AFTER role');
+    }
+}
+
+function saveUserStripeCustomerId(int $userId, string $customerId): void
+{
+    if ($userId <= 0 || $customerId === '') {
+        return;
+    }
+    ensureStripeCustomerColumn();
+    db()->prepare('UPDATE users SET stripe_customer_id = ? WHERE id = ?')
+        ->execute([$customerId, $userId]);
 }
 
 function ensureBusinessProfile(int $userId, string $email): array
