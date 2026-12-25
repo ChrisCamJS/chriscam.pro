@@ -78,6 +78,20 @@ export default function AccountPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [approvingPreview, setApprovingPreview] = useState(false);
+
+  const handleApprovePreview = async () => {
+    setApprovingPreview(true);
+    try {
+      const res = await apiClient.post('/profile/approve', {});
+      if (res?.profile) setProfile({ ...EMPTY_PROFILE, ...res.profile });
+      addToast(res.message || 'Preview approved!', 'success');
+    } catch (err) {
+      addToast(err.message || 'Failed to approve preview.', 'error');
+    } finally {
+      setApprovingPreview(false);
+    }
+  };
 
   const handleDeleteAccount = async () => {
     if (deleteConfirmText !== 'DELETE') return;
@@ -319,27 +333,61 @@ export default function AccountPage() {
 
         {/* Live Sandbox Preview Banner */}
         {profile.preview_url && (
-          <div className="mb-6 bg-green-50 border border-green-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-green-100 text-green-700 flex items-center justify-center shrink-0">
-                <Globe className="w-5 h-5" />
+          <div className="mb-6 bg-green-50 border border-green-200 rounded-2xl p-5 space-y-4 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-green-100 text-green-700 flex items-center justify-center shrink-0">
+                  <Globe className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-green-900 flex flex-wrap items-center gap-2">
+                    Your Live Sandbox Preview Is Ready!
+                    {profile.status === 'approved' && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-green-600 text-white">
+                        Approved for Launch
+                      </span>
+                    )}
+                  </h2>
+                  <p className="text-sm text-green-800/90 mt-0.5 break-all">
+                    {profile.preview_url}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="font-bold text-green-900">Your Live Sandbox Preview Is Ready!</h2>
-                <p className="text-sm text-green-800/90 mt-0.5 break-all">
-                  {profile.preview_url}
-                </p>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <a
+                  href={profile.preview_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 rounded-lg bg-green-600 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-green-700 transition-colors"
+                >
+                  Open Sandbox Site
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                {profile.status !== 'approved' && (
+                  <button
+                    type="button"
+                    disabled={approvingPreview}
+                    onClick={handleApprovePreview}
+                    className="px-4 py-2.5 rounded-lg bg-slate-900 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-slate-800 transition-colors disabled:opacity-60"
+                  >
+                    {approvingPreview ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                    Approve for Launch
+                  </button>
+                )}
               </div>
             </div>
-            <a
-              href={profile.preview_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-5 py-2.5 rounded-lg bg-green-600 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-green-700 transition-colors shrink-0"
-            >
-              Open Sandbox Site
-              <ExternalLink className="w-4 h-4" />
-            </a>
+
+            {profile.custom_domain && (
+              <div className="bg-white/90 border border-green-200 rounded-xl p-3.5 text-xs text-slate-700">
+                <p className="font-bold text-text-main mb-1">
+                  Custom Domain Connected: <span className="text-primary">{profile.custom_domain}</span>
+                </p>
+                <p>
+                  Point a <strong>CNAME</strong> DNS record for <code className="bg-slate-100 px-1.5 py-0.5 rounded">{profile.custom_domain}</code> to{' '}
+                  <code className="bg-slate-100 px-1.5 py-0.5 rounded">{profile.preview_slug}.pages.dev</code>.
+                </p>
+              </div>
+            )}
           </div>
         )}
 

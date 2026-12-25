@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS `business_profiles` (
   `status` ENUM('draft', 'submitted', 'approved') NOT NULL DEFAULT 'draft',
   `preview_url` VARCHAR(500) NULL,
   `preview_slug` VARCHAR(120) NULL,
+  `custom_domain` VARCHAR(255) NULL,
   `preview_deployed_at` TIMESTAMP NULL DEFAULT NULL,
   `submitted_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -155,6 +156,17 @@ CREATE TABLE IF NOT EXISTS `order_items` (
   `quantity` INT UNSIGNED NOT NULL DEFAULT 1,
   CONSTRAINT `fk_order_items_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_order_items_service` FOREIGN KEY (`service_id`) REFERENCES `services` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 10. Password Reset Tokens
+CREATE TABLE IF NOT EXISTS `password_resets` (
+  `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT UNSIGNED NOT NULL,
+  `token_hash` VARCHAR(64) NOT NULL UNIQUE,
+  `expires_at` DATETIME NOT NULL,
+  `used_at` DATETIME NULL DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_resets_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ==========================================

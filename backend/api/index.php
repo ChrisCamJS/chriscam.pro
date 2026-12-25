@@ -10,6 +10,7 @@ require_once __DIR__ . '/../lib/uploads.php';
 require_once __DIR__ . '/../lib/sandbox.php';
 require_once __DIR__ . '/../lib/generator.php';
 require_once __DIR__ . '/../lib/cloudflare.php';
+require_once __DIR__ . '/../lib/mailer.php';
 
 applyCorsHeaders();
 
@@ -173,6 +174,64 @@ try {
     if ($method === 'GET' && $route === '/auth/me') {
         $user = requireAuth();
         jsonResponse(['user' => $user]);
+    }
+
+    if ($method === 'POST' && $route === '/auth/forgot-password') {
+        ensurePasswordResetsTable();
+        $data = getJsonBody();
+        $email = strtolower(trim((string) ($data['email'] ?? '')));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            jsonError('Please enter a valid email address.', 400);
+        }
+
+        $stmt = db()->prepare('SELECT id, email FROM users WHERE email = ? LIMIT 1');
+        $stmt->execute([$email]);
+        $user = $stmt->fetch();
+
+        if ($user) {
+            $rawToken = bin2hex(random_bytes(32));
+            $tokenHash = hash('sha256', $rawToken);
+            $expiresAt = gmdate('Y-m-d H:i:s', time() + 3600);
+            db()->prepare('INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)')
+                ->execute([(int) $user['id'], $tokenHash, $expiresAt]);
+
+            $appUrl = rtrim((string) env('APP_URL', 'https://chriscam.pro'), '/');
+            $resetUrl = "{$appUrl}/login?reset_token={$rawToken}";
+            sendPasswordResetEmail((string) $user['email'], $resetUrl);
+        }
+
+        // Always return generic success message to prevent email enumeration
+        jsonResponse(['message' => 'If an account exists for that email, a password reset link has been sent.']);
+    }
+
+    if ($method === 'POST' && $route === '/auth/reset-password') {
+        ensurePasswordResetsTable();
+        $data = getJsonBody();
+        $rawToken = trim((string) ($data['token'] ?? ''));
+        $newPassword = (string) ($data['password'] ?? '');
+        if ($rawToken === '' || strlen($newPassword) < 8) {
+            jsonError('Invalid token or password (must be at least 8 characters).', 400);
+        }
+
+        $tokenHash = hash('sha256', $rawToken);
+        $stmt = db()->prepare(
+            'SELECT * FROM password_resets
+             WHERE token_hash = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()
+             LIMIT 1'
+        );
+        $stmt->execute([$tokenHash]);
+        $reset = $stmt->fetch();
+        if (!$reset) {
+            jsonError('This reset link is invalid or has expired.', 400);
+        }
+
+        $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
+        db()->prepare('UPDATE users SET password_hash = ? WHERE id = ?')
+            ->execute([$newHash, (int) $reset['user_id']]);
+        db()->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?')
+            ->execute([(int) $reset['id']]);
+
+        jsonResponse(['message' => 'Your password has been updated! You can now sign in.']);
     }
 
     // ---------------------------------------------------------
@@ -392,6 +451,18 @@ try {
         jsonResponse(['profile' => $updated, 'message' => 'Design brief submitted for review!']);
     }
 
+    if ($method === 'POST' && $route === '/profile/approve') {
+        $user = requireAuth();
+        $profile = ensureBusinessProfile((int) $user['id'], (string) $user['email']);
+        if (empty($profile['preview_url'])) {
+            jsonError('No sandbox preview is available to approve yet.', 400);
+        }
+        db()->prepare('UPDATE business_profiles SET status = "approved" WHERE id = ?')
+            ->execute([(int) $profile['id']]);
+        $updated = ensureBusinessProfile((int) $user['id'], (string) $user['email']);
+        jsonResponse(['profile' => $updated, 'message' => 'Preview approved! We are ready to launch your site.']);
+    }
+
     if ($method === 'DELETE' && $route === '/profile') {
         $user = requireAuth();
         if (($user['role'] ?? '') === 'admin') {
@@ -594,6 +665,7 @@ try {
                 db()->prepare('UPDATE orders SET status = "paid", stripe_payment_intent_id = ? WHERE id = ?')
                     ->execute([$session['payment_intent'] ?? null, (int) $order['id']]);
                 $order['status'] = 'paid';
+                sendOrderConfirmationEmail((string) $user['email'], (string) $user['name'], (int) $order['id'], (int) $order['total_cents']);
             }
             if (!empty($session['customer'])) {
                 saveUserStripeCustomerId((int) $user['id'], (string) $session['customer']);
@@ -678,6 +750,18 @@ try {
             db()->prepare(
                 'UPDATE orders SET status = "cancelled" WHERE stripe_session_id = ? AND status = "pending"'
             )->execute([$obj['id']]);
+        } elseif ($type === 'customer.subscription.deleted' && !empty($obj['customer'])) {
+            ensureStripeCustomerColumn();
+            $uStmt = db()->prepare('SELECT id FROM users WHERE stripe_customer_id = ? LIMIT 1');
+            $uStmt->execute([(string) $obj['customer']]);
+            $subUserId = (int) ($uStmt->fetchColumn() ?: 0);
+            if ($subUserId > 0) {
+                db()->prepare(
+                    'UPDATE orders SET status = "cancelled"
+                     WHERE user_id = ? AND status = "paid"
+                     ORDER BY created_at DESC LIMIT 1'
+                )->execute([$subUserId]);
+            }
         }
 
         jsonResponse(['received' => true]);
@@ -1161,7 +1245,7 @@ try {
                         bp.business_name, bp.tagline, bp.industry, bp.primary_color,
                         bp.secondary_color, bp.accent_color, bp.logo_url, bp.hero_image_url,
                         bp.status AS profile_status, bp.submitted_at, bp.description, bp.cta_text,
-                        bp.preview_url, bp.preview_slug, bp.preview_deployed_at
+                        bp.preview_url, bp.preview_slug, bp.custom_domain, bp.preview_deployed_at
                  FROM users u
                  LEFT JOIN business_profiles bp ON bp.user_id = u.id
                  ORDER BY u.created_at DESC'
@@ -1180,6 +1264,56 @@ try {
             }
             unset($u);
             jsonResponse(['items' => $users]);
+        }
+
+        // Admin Custom Quote Stripe Checkout Link Generator
+        if ($method === 'POST' && $route === '/admin/quotes/create-link') {
+            if (!isStripeConfigured()) {
+                jsonError('Stripe is not configured in backend/.env.', 503);
+            }
+            $data = getJsonBody();
+            $title = cleanString($data['title'] ?? 'Custom Web Project', 160);
+            $description = cleanString($data['description'] ?? 'Custom scoped project from ChrisCam.pro', 300);
+            $customerEmail = filter_var(trim((string) ($data['customer_email'] ?? '')), FILTER_VALIDATE_EMAIL);
+            $amountDollars = (float) ($data['amount_dollars'] ?? 0);
+            $amountCents = (int) round($amountDollars * 100);
+
+            if ($amountCents < 100) {
+                jsonError('Amount must be at least $1.00.', 400);
+            }
+
+            $appUrl = rtrim((string) env('APP_URL', 'https://chriscam.pro'), '/');
+            $sessionPayload = [
+                'mode' => 'payment',
+                'line_items' => [[
+                    'price_data' => [
+                        'currency' => 'usd',
+                        'unit_amount' => $amountCents,
+                        'product_data' => [
+                            'name' => $title,
+                            'description' => $description,
+                        ],
+                    ],
+                    'quantity' => 1,
+                ]],
+                'success_url' => "{$appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}",
+                'cancel_url' => "{$appUrl}/checkout/cancel",
+            ];
+            if ($customerEmail) {
+                $sessionPayload['customer_email'] = $customerEmail;
+            }
+            $automaticTax = filter_var(env('STRIPE_AUTOMATIC_TAX', 'true'), FILTER_VALIDATE_BOOLEAN);
+            if ($automaticTax) {
+                $sessionPayload['automatic_tax'] = ['enabled' => true];
+            }
+
+            $session = stripeRequest('POST', 'checkout/sessions', $sessionPayload);
+            jsonResponse([
+                'url' => $session['url'],
+                'session_id' => $session['id'],
+                'amount_cents' => $amountCents,
+                'message' => 'Custom payment link created!',
+            ], 201);
         }
 
         // Deploy a client's uploaded ZIP / website folder to the static sandbox
@@ -1216,6 +1350,10 @@ try {
             $pdo->prepare(
                 'UPDATE business_profiles SET preview_url = ?, preview_slug = ?, preview_deployed_at = NOW() WHERE id = ?'
             )->execute([$result['preview_url'], $result['preview_slug'], (int) $profile['id']]);
+
+            if ($userEmail !== '') {
+                sendPreviewReadyEmail($userEmail, (string) ($profile['business_name'] ?? ''), (string) $result['preview_url']);
+            }
 
             $targetLabel = ($result['provider'] ?? 'local') === 'cloudflare_pages' ? 'Cloudflare Pages' : 'sandbox';
             $msg = "Deployed {$result['files_extracted']} static file(s) to {$targetLabel}.";
@@ -1258,10 +1396,64 @@ try {
                 'UPDATE business_profiles SET preview_url = ?, preview_slug = ?, preview_deployed_at = NOW() WHERE id = ?'
             )->execute([$result['preview_url'], $result['preview_slug'], (int) $profile['id']]);
 
+            if ($userEmail !== '') {
+                sendPreviewReadyEmail($userEmail, (string) ($profile['business_name'] ?? ''), (string) $result['preview_url']);
+            }
+
             $targetLabel = ($result['provider'] ?? 'local') === 'cloudflare_pages' ? 'Cloudflare Pages' : 'sandbox';
             jsonResponse(array_merge($result, [
                 'message' => "Demo landing page generated and published to {$targetLabel}!",
             ]));
+        }
+
+        // Attach a custom domain to a client's Cloudflare Pages project
+        if ($method === 'POST' && preg_match('#^/admin/users/(\d+)/custom-domain$#', $route, $m)) {
+            ensureSandboxColumns();
+            $userId = (int) $m[1];
+            $data = getJsonBody();
+            $domain = strtolower(trim((string) ($data['domain'] ?? '')));
+            $domain = preg_replace('#^https?://#i', '', $domain) ?? '';
+            $domain = rtrim($domain, '/');
+            if ($domain === '' || !preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $domain)) {
+                jsonError('Please enter a valid domain name (e.g. mybusiness.com or www.mybusiness.com).', 400);
+            }
+
+            $stmt = $pdo->prepare('SELECT id, preview_slug FROM business_profiles WHERE user_id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $profile = $stmt->fetch();
+            if (!$profile || empty($profile['preview_slug'])) {
+                jsonError('Deploy a sandbox preview for this client before connecting a custom domain.', 400);
+            }
+
+            $projectName = (string) $profile['preview_slug'];
+            if (isCloudflareConfigured()) {
+                cfAddCustomDomain($projectName, $domain);
+            }
+
+            $pdo->prepare('UPDATE business_profiles SET custom_domain = ? WHERE id = ?')
+                ->execute([$domain, (int) $profile['id']]);
+
+            jsonResponse([
+                'custom_domain' => $domain,
+                'cname_target' => "{$projectName}.pages.dev",
+                'message' => "Domain {$domain} attached! Point a CNAME record to {$projectName}.pages.dev.",
+            ]);
+        }
+
+        if ($method === 'DELETE' && preg_match('#^/admin/users/(\d+)/custom-domain$#', $route, $m)) {
+            ensureSandboxColumns();
+            $userId = (int) $m[1];
+            $stmt = $pdo->prepare('SELECT id, preview_slug, custom_domain FROM business_profiles WHERE user_id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $profile = $stmt->fetch();
+            if ($profile) {
+                if (!empty($profile['preview_slug']) && !empty($profile['custom_domain']) && isCloudflareConfigured()) {
+                    cfRemoveCustomDomain((string) $profile['preview_slug'], (string) $profile['custom_domain']);
+                }
+                $pdo->prepare('UPDATE business_profiles SET custom_domain = NULL WHERE id = ?')
+                    ->execute([(int) $profile['id']]);
+            }
+            jsonResponse(['message' => 'Custom domain removed.']);
         }
 
         // Remove / unpublish a client's static sandbox preview
@@ -1382,6 +1574,21 @@ function deployArchiveWithProvider(string $zipFullPath, string $slug): array
     return array_merge($result, $cfResult);
 }
 
+function ensurePasswordResetsTable(): void
+{
+    db()->exec(
+        'CREATE TABLE IF NOT EXISTS `password_resets` (
+            `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            `user_id` INT UNSIGNED NOT NULL,
+            `token_hash` VARCHAR(64) NOT NULL UNIQUE,
+            `expires_at` DATETIME NOT NULL,
+            `used_at` DATETIME NULL DEFAULT NULL,
+            `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            CONSTRAINT `fk_resets_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+    );
+}
+
 function ensureSandboxColumns(): void
 {
     $pdo = db();
@@ -1390,7 +1597,13 @@ function ensureSandboxColumns(): void
         $pdo->exec('ALTER TABLE business_profiles
             ADD COLUMN preview_url VARCHAR(500) NULL AFTER status,
             ADD COLUMN preview_slug VARCHAR(120) NULL AFTER preview_url,
-            ADD COLUMN preview_deployed_at TIMESTAMP NULL DEFAULT NULL AFTER preview_slug');
+            ADD COLUMN custom_domain VARCHAR(255) NULL AFTER preview_slug,
+            ADD COLUMN preview_deployed_at TIMESTAMP NULL DEFAULT NULL AFTER custom_domain');
+    } else {
+        $domCol = $pdo->query("SHOW COLUMNS FROM business_profiles LIKE 'custom_domain'")->fetch();
+        if (!$domCol) {
+            $pdo->exec('ALTER TABLE business_profiles ADD COLUMN custom_domain VARCHAR(255) NULL AFTER preview_slug');
+        }
     }
 }
 

@@ -30,7 +30,10 @@ export function useFetch(endpoint, immediate = true) {
         // AbortController could be added here for advanced cleanup, 
         // but for a boilerplate, this is sufficient.
         if (immediate) {
-            fetchData();
+            const id = setTimeout(() => {
+                fetchData();
+            }, 0);
+            return () => clearTimeout(id);
         }
     }, [fetchData, immediate]);
 

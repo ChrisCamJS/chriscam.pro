@@ -215,3 +215,28 @@ function cfDeleteProject(string $projectName): void
     $accountId = (string) env('CLOUDFLARE_ACCOUNT_ID', '');
     cfApiRequest('DELETE', "accounts/{$accountId}/pages/projects/{$projectName}");
 }
+
+function cfAddCustomDomain(string $projectName, string $domain): array
+{
+    if (!isCloudflareConfigured()) {
+        throw new RuntimeException('Cloudflare Pages is not configured.');
+    }
+    $accountId = (string) env('CLOUDFLARE_ACCOUNT_ID', '');
+    $res = cfApiRequest('POST', "accounts/{$accountId}/pages/projects/{$projectName}/domains", [
+        'json' => ['name' => $domain],
+    ]);
+    if ($res['status'] >= 400 || empty($res['body']['success'])) {
+        $errMsg = $res['body']['errors'][0]['message'] ?? 'Failed to attach custom domain in Cloudflare Pages.';
+        throw new RuntimeException("Cloudflare error [add_domain HTTP {$res['status']}]: {$errMsg}");
+    }
+    return $res['body']['result'] ?? [];
+}
+
+function cfRemoveCustomDomain(string $projectName, string $domain): void
+{
+    if (!isCloudflareConfigured() || $projectName === '' || $domain === '') {
+        return;
+    }
+    $accountId = (string) env('CLOUDFLARE_ACCOUNT_ID', '');
+    cfApiRequest('DELETE', "accounts/{$accountId}/pages/projects/{$projectName}/domains/" . urlencode($domain));
+}

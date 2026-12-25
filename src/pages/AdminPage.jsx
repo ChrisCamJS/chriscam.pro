@@ -68,6 +68,56 @@ export default function AdminPage() {
   const [reordering, setReordering] = useState(false);
   const [deployingAssetId, setDeployingAssetId] = useState(null);
   const [generatingClientId, setGeneratingClientId] = useState(null);
+  const [domainInputs, setDomainInputs] = useState({});
+  const [domainBusyClientId, setDomainBusyClientId] = useState(null);
+  const [quoteForm, setQuoteForm] = useState({ title: '', amount_dollars: '', customer_email: '', description: '' });
+  const [creatingQuote, setCreatingQuote] = useState(false);
+  const [generatedQuoteUrl, setGeneratedQuoteUrl] = useState('');
+
+  const createCustomQuoteLink = async (e) => {
+    e.preventDefault();
+    setCreatingQuote(true);
+    setGeneratedQuoteUrl('');
+    try {
+      const res = await apiClient.post('/admin/quotes/create-link', quoteForm);
+      setGeneratedQuoteUrl(res.url || '');
+      addToast(res.message || 'Payment link created!', 'success');
+    } catch (err) {
+      addToast(err.message || 'Failed to create payment link.', 'error');
+    } finally {
+      setCreatingQuote(false);
+    }
+  };
+
+  const connectCustomDomain = async (client) => {
+    const domain = (domainInputs[client.id] || '').trim();
+    if (!domain) return;
+    setDomainBusyClientId(client.id);
+    try {
+      const res = await apiClient.post(`/admin/users/${client.id}/custom-domain`, { domain });
+      addToast(res.message || 'Custom domain connected!', 'success');
+      setDomainInputs((prev) => ({ ...prev, [client.id]: '' }));
+      await loadAll();
+    } catch (err) {
+      addToast(err.message || 'Failed to connect custom domain.', 'error');
+    } finally {
+      setDomainBusyClientId(null);
+    }
+  };
+
+  const removeCustomDomain = async (client) => {
+    if (!window.confirm(`Remove custom domain "${client.custom_domain}"?`)) return;
+    setDomainBusyClientId(client.id);
+    try {
+      const res = await apiClient.delete(`/admin/users/${client.id}/custom-domain`);
+      addToast(res.message || 'Custom domain removed.', 'info');
+      await loadAll();
+    } catch (err) {
+      addToast(err.message || 'Failed to remove custom domain.', 'error');
+    } finally {
+      setDomainBusyClientId(null);
+    }
+  };
 
   const generateDemoSite = async (client) => {
     setGeneratingClientId(client.id);
@@ -836,7 +886,67 @@ export default function AdminPage() {
 
             {/* Orders */}
             {tab === 'orders' && (
-              <div className="space-y-4">
+              <div className="space-y-6">
+                {/* Custom Quote Stripe Payment Link Generator */}
+                <form onSubmit={createCustomQuoteLink} className="bg-surface rounded-xl border border-border p-5 shadow-xs space-y-4">
+                  <div>
+                    <h2 className="font-bold text-text-main">Create Custom Quote Payment Link</h2>
+                    <p className="text-xs text-text-muted">Generate a one-off Stripe Checkout link for custom scopes (e.g. $2,000 e-commerce build).</p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={quoteForm.title}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, title: e.target.value })}
+                      placeholder="Project title"
+                      className="px-3 py-2 rounded-lg border border-border bg-white text-sm outline-none focus:ring-2 focus:ring-primary"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      required
+                      value={quoteForm.amount_dollars}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, amount_dollars: e.target.value })}
+                      placeholder="Amount (USD)"
+                      className="px-3 py-2 rounded-lg border border-border bg-white text-sm outline-none focus:ring-2 focus:ring-primary"
+                    />
+                    <input
+                      type="email"
+                      value={quoteForm.customer_email}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, customer_email: e.target.value })}
+                      placeholder="Client email (optional)"
+                      className="px-3 py-2 rounded-lg border border-border bg-white text-sm outline-none focus:ring-2 focus:ring-primary"
+                    />
+                    <button
+                      type="submit"
+                      disabled={creatingQuote}
+                      className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-bold flex items-center justify-center gap-1.5 hover:bg-primary-hover disabled:opacity-60"
+                    >
+                      {creatingQuote ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                      Generate Link
+                    </button>
+                  </div>
+                  {generatedQuoteUrl && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-xs">
+                      <a href={generatedQuoteUrl} target="_blank" rel="noopener noreferrer" className="text-green-800 font-mono truncate hover:underline">
+                        {generatedQuoteUrl}
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(generatedQuoteUrl);
+                          addToast('Payment link copied!', 'success');
+                        }}
+                        className="px-2.5 py-1 rounded bg-green-600 text-white font-semibold shrink-0 hover:bg-green-700"
+                      >
+                        Copy Link
+                      </button>
+                    </div>
+                  )}
+                </form>
+
                 {orders.length === 0 ? (
                   <div className="bg-surface rounded-xl border border-border p-12 text-center text-text-muted">
                     No customer orders yet.
@@ -961,7 +1071,7 @@ export default function AdminPage() {
                       </div>
                     )}
                     {cl.preview_url && (
-                      <div className="pt-2 border-t border-border">
+                      <div className="pt-2 border-t border-border space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2 bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-xs">
                           <a
                             href={cl.preview_url}
@@ -981,6 +1091,40 @@ export default function AdminPage() {
                             Unpublish
                           </button>
                         </div>
+
+                        {cl.custom_domain ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs">
+                            <span className="text-blue-900 font-semibold truncate">
+                              Domain: {cl.custom_domain}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={domainBusyClientId === cl.id}
+                              onClick={() => removeCustomDomain(cl)}
+                              className="text-red-600 hover:text-red-700 font-semibold shrink-0"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={domainInputs[cl.id] || ''}
+                              onChange={(e) => setDomainInputs((prev) => ({ ...prev, [cl.id]: e.target.value }))}
+                              placeholder="Connect domain (e.g. site.com)"
+                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-border bg-white text-xs outline-none focus:ring-2 focus:ring-primary"
+                            />
+                            <button
+                              type="button"
+                              disabled={domainBusyClientId === cl.id || !(domainInputs[cl.id] || '').trim()}
+                              onClick={() => connectCustomDomain(cl)}
+                              className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 shrink-0"
+                            >
+                              {domainBusyClientId === cl.id ? '...' : 'Connect'}
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                     {Array.isArray(cl.assets) && cl.assets.length > 0 && (

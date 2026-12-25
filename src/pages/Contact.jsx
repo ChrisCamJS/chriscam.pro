@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { useToast } from '../context/ToastContext';
 
 export default function ContactForm() {
