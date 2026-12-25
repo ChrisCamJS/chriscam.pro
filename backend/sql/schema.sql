@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS `business_profiles` (
   `contact_phone` VARCHAR(60) DEFAULT '',
   `notes` TEXT,
   `status` ENUM('draft', 'submitted', 'approved') NOT NULL DEFAULT 'draft',
+  `preview_url` VARCHAR(500) NULL,
+  `preview_slug` VARCHAR(120) NULL,
+  `preview_deployed_at` TIMESTAMP NULL DEFAULT NULL,
   `submitted_at` TIMESTAMP NULL DEFAULT NULL,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT `fk_profiles_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE

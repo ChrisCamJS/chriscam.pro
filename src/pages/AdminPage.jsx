@@ -23,6 +23,9 @@ import {
   EyeOff,
   ArrowUp,
   ArrowDown,
+  Rocket,
+  Globe,
+  Sparkles,
 } from 'lucide-react';
 import { apiClient, formatCurrency } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -63,6 +66,45 @@ export default function AdminPage() {
   const [uploading, setUploading] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [deployingAssetId, setDeployingAssetId] = useState(null);
+  const [generatingClientId, setGeneratingClientId] = useState(null);
+
+  const generateDemoSite = async (client) => {
+    setGeneratingClientId(client.id);
+    try {
+      const res = await apiClient.post(`/admin/users/${client.id}/generate-sandbox`, {});
+      addToast(res.message || 'Demo site generated!', 'success');
+      await loadAll();
+    } catch (err) {
+      addToast(err.message || 'Failed to generate demo site.', 'error');
+    } finally {
+      setGeneratingClientId(null);
+    }
+  };
+
+  const deployToSandbox = async (asset) => {
+    setDeployingAssetId(asset.id);
+    try {
+      const res = await apiClient.post(`/admin/assets/${asset.id}/deploy-sandbox`, {});
+      addToast(res.message || 'Sandbox deployed!', 'success');
+      await loadAll();
+    } catch (err) {
+      addToast(err.message || 'Sandbox deployment failed.', 'error');
+    } finally {
+      setDeployingAssetId(null);
+    }
+  };
+
+  const unpublishSandbox = async (client) => {
+    if (!window.confirm(`Unpublish and remove the sandbox preview for ${client.name}?`)) return;
+    try {
+      const res = await apiClient.delete(`/admin/users/${client.id}/sandbox`);
+      addToast(res.message || 'Sandbox preview removed.', 'info');
+      await loadAll();
+    } catch (err) {
+      addToast(err.message || 'Failed to unpublish sandbox.', 'error');
+    }
+  };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -903,6 +945,42 @@ export default function AdminPage() {
                             </span>
                           )}
                         </div>
+                        <button
+                          type="button"
+                          disabled={generatingClientId === cl.id}
+                          onClick={() => generateDemoSite(cl)}
+                          className="mt-3 w-full py-2 px-3 rounded-lg bg-primary text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-primary-hover transition-colors disabled:opacity-60"
+                        >
+                          {generatingClientId === cl.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          {cl.preview_url ? 'Regenerate Demo Site from Profile' : 'Generate Demo Site from Profile'}
+                        </button>
+                      </div>
+                    )}
+                    {cl.preview_url && (
+                      <div className="pt-2 border-t border-border">
+                        <div className="flex flex-wrap items-center justify-between gap-2 bg-green-50 border border-green-200 rounded-lg px-3 py-2 text-xs">
+                          <a
+                            href={cl.preview_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-semibold text-green-800 hover:underline flex items-center gap-1.5 truncate"
+                          >
+                            <Globe className="w-3.5 h-3.5 shrink-0" />
+                            Live Sandbox Preview
+                            <ExternalLink className="w-3 h-3 shrink-0" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => unpublishSandbox(cl)}
+                            className="text-red-600 hover:text-red-700 font-semibold shrink-0"
+                          >
+                            Unpublish
+                          </button>
+                        </div>
                       </div>
                     )}
                     {Array.isArray(cl.assets) && cl.assets.length > 0 && (
@@ -911,31 +989,52 @@ export default function AdminPage() {
                           Uploaded Files ({cl.assets.length})
                         </p>
                         <ul className="space-y-1">
-                          {cl.assets.map((asset) => (
-                            <li
-                              key={asset.id}
-                              className="flex items-center justify-between gap-2 text-xs bg-body px-2.5 py-1.5 rounded-lg border border-border"
-                            >
-                              <span className="truncate font-medium text-text-main" title={asset.file_name}>
-                                <span className="uppercase text-[10px] font-bold text-primary mr-1.5">
-                                  {asset.asset_type === 'site_archive' ? 'SITE' : asset.asset_type}
-                                </span>
-                                {asset.file_name}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  apiClient
-                                    .download(`/assets/${asset.id}/download`, asset.file_name || 'asset')
-                                    .catch((err) => addToast(err.message || 'Download failed.', 'error'))
-                                }
-                                className="text-primary hover:text-primary-hover font-semibold flex items-center gap-1 shrink-0"
+                          {cl.assets.map((asset) => {
+                            const isArchive = asset.asset_type === 'zip' || asset.asset_type === 'site_archive';
+                            return (
+                              <li
+                                key={asset.id}
+                                className="flex flex-wrap items-center justify-between gap-2 text-xs bg-body px-2.5 py-1.5 rounded-lg border border-border"
                               >
-                                <Download className="w-3.5 h-3.5" />
-                                Download
-                              </button>
-                            </li>
-                          ))}
+                                <span className="truncate font-medium text-text-main flex-1 min-w-0" title={asset.file_name}>
+                                  <span className="uppercase text-[10px] font-bold text-primary mr-1.5">
+                                    {asset.asset_type === 'site_archive' ? 'SITE' : asset.asset_type}
+                                  </span>
+                                  {asset.file_name}
+                                </span>
+                                <div className="flex items-center gap-2.5 shrink-0">
+                                  {isArchive && (
+                                    <button
+                                      type="button"
+                                      disabled={deployingAssetId === asset.id}
+                                      onClick={() => deployToSandbox(asset)}
+                                      className="text-green-700 hover:text-green-800 font-semibold flex items-center gap-1 disabled:opacity-50"
+                                      title="Extract static files to sandbox preview"
+                                    >
+                                      {deployingAssetId === asset.id ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Rocket className="w-3.5 h-3.5" />
+                                      )}
+                                      Deploy
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      apiClient
+                                        .download(`/assets/${asset.id}/download`, asset.file_name || 'asset')
+                                        .catch((err) => addToast(err.message || 'Download failed.', 'error'))
+                                    }
+                                    className="text-primary hover:text-primary-hover font-semibold flex items-center gap-1"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Download
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
                         </ul>
                       </div>
                     )}

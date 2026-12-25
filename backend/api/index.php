@@ -7,6 +7,9 @@ require_once __DIR__ . '/../lib/http.php';
 require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/stripe.php';
 require_once __DIR__ . '/../lib/uploads.php';
+require_once __DIR__ . '/../lib/sandbox.php';
+require_once __DIR__ . '/../lib/generator.php';
+require_once __DIR__ . '/../lib/cloudflare.php';
 
 applyCorsHeaders();
 
@@ -303,9 +306,30 @@ try {
                 ->execute([$upload['file_path'], (int) $profile['id']]);
         }
 
+        $autoDeployMsg = '';
+        $autoDeployResult = null;
+        $autoDeployEnabled = filter_var(env('SANDBOX_AUTO_DEPLOY', 'false'), FILTER_VALIDATE_BOOLEAN);
+        if ($autoDeployEnabled && $assetType === 'site_archive') {
+            try {
+                ensureSandboxColumns();
+                $zipFullPath = dirname(__DIR__, 2) . $upload['file_path'];
+                $slug = !empty($profile['preview_slug'])
+                    ? (string) $profile['preview_slug']
+                    : buildSandboxSlug((string) ($profile['business_name'] ?? ''), (int) $user['id']);
+                $autoDeployResult = deployArchiveWithProvider($zipFullPath, $slug);
+                db()->prepare(
+                    'UPDATE business_profiles SET preview_url = ?, preview_slug = ?, preview_deployed_at = NOW() WHERE id = ?'
+                )->execute([$autoDeployResult['preview_url'], $autoDeployResult['preview_slug'], (int) $profile['id']]);
+                $autoDeployMsg = ' Your live sandbox preview is ready!';
+            } catch (Throwable $e) {
+                error_log('Auto-deploy skipped: ' . $e->getMessage());
+            }
+        }
+
         jsonResponse([
             'asset' => array_merge($upload, ['id' => $assetId, 'asset_type' => $assetType]),
-            'message' => in_array($assetType, ['zip', 'site_archive'], true) ? 'Archive uploaded.' : 'Image uploaded.',
+            'preview' => $autoDeployResult,
+            'message' => (in_array($assetType, ['zip', 'site_archive'], true) ? 'Archive uploaded.' : 'Image uploaded.') . $autoDeployMsg,
         ], 201);
     }
 
@@ -386,6 +410,18 @@ try {
                 if (is_file($fullPath)) {
                     @unlink($fullPath);
                 }
+            }
+        }
+
+        // Clean up any deployed sandbox preview directory
+        ensureSandboxColumns();
+        $sbStmt = db()->prepare('SELECT preview_slug FROM business_profiles WHERE user_id = ? LIMIT 1');
+        $sbStmt->execute([$userId]);
+        $sbSlug = (string) ($sbStmt->fetchColumn() ?: '');
+        if ($sbSlug !== '') {
+            removeSandboxSite($sbSlug);
+            if (isCloudflareConfigured()) {
+                cfDeleteProject($sbSlug);
             }
         }
 
@@ -1119,11 +1155,13 @@ try {
         }
 
         if ($method === 'GET' && $route === '/admin/users') {
+            ensureSandboxColumns();
             $stmt = $pdo->query(
                 'SELECT u.id, u.name, u.email, u.role, u.created_at,
                         bp.business_name, bp.tagline, bp.industry, bp.primary_color,
                         bp.secondary_color, bp.accent_color, bp.logo_url, bp.hero_image_url,
-                        bp.status AS profile_status, bp.submitted_at, bp.description, bp.cta_text
+                        bp.status AS profile_status, bp.submitted_at, bp.description, bp.cta_text,
+                        bp.preview_url, bp.preview_slug, bp.preview_deployed_at
                  FROM users u
                  LEFT JOIN business_profiles bp ON bp.user_id = u.id
                  ORDER BY u.created_at DESC'
@@ -1142,6 +1180,110 @@ try {
             }
             unset($u);
             jsonResponse(['items' => $users]);
+        }
+
+        // Deploy a client's uploaded ZIP / website folder to the static sandbox
+        if ($method === 'POST' && preg_match('#^/admin/assets/(\d+)/deploy-sandbox$#', $route, $m)) {
+            ensureSandboxColumns();
+            $assetId = (int) $m[1];
+            $stmt = $pdo->prepare('SELECT * FROM brand_assets WHERE id = ? LIMIT 1');
+            $stmt->execute([$assetId]);
+            $asset = $stmt->fetch();
+            if (!$asset) {
+                jsonError('Asset not found.', 404);
+            }
+            if (!in_array($asset['asset_type'], ['zip', 'site_archive'], true)) {
+                jsonError('Only .zip and website folder archives can be deployed to the sandbox.', 400);
+            }
+            if (!str_starts_with($asset['file_path'], '/backend/uploads/')) {
+                jsonError('Invalid archive path.', 400);
+            }
+
+            $zipFullPath = dirname(__DIR__, 2) . $asset['file_path'];
+            $userId = (int) $asset['user_id'];
+
+            $uStmt = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+            $uStmt->execute([$userId]);
+            $userEmail = (string) ($uStmt->fetchColumn() ?: '');
+            $profile = ensureBusinessProfile($userId, $userEmail);
+
+            $slug = !empty($profile['preview_slug'])
+                ? (string) $profile['preview_slug']
+                : buildSandboxSlug((string) ($profile['business_name'] ?? ''), $userId);
+
+            $result = deployArchiveWithProvider($zipFullPath, $slug);
+
+            $pdo->prepare(
+                'UPDATE business_profiles SET preview_url = ?, preview_slug = ?, preview_deployed_at = NOW() WHERE id = ?'
+            )->execute([$result['preview_url'], $result['preview_slug'], (int) $profile['id']]);
+
+            $targetLabel = ($result['provider'] ?? 'local') === 'cloudflare_pages' ? 'Cloudflare Pages' : 'sandbox';
+            $msg = "Deployed {$result['files_extracted']} static file(s) to {$targetLabel}.";
+            if (!empty($result['skipped_files'])) {
+                $msg .= " Skipped {$result['skipped_files']} non-static/blocked file(s).";
+            }
+            if (isset($result['has_index_html']) && !$result['has_index_html']) {
+                $msg .= ' Note: no index.html was found at the root.';
+            }
+
+            jsonResponse(array_merge($result, ['message' => $msg]));
+        }
+
+        // Auto-generate a standalone HTML landing page from a client's branding profile
+        if ($method === 'POST' && preg_match('#^/admin/users/(\d+)/generate-sandbox$#', $route, $m)) {
+            ensureSandboxColumns();
+            $userId = (int) $m[1];
+            $uStmt = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+            $uStmt->execute([$userId]);
+            $userEmail = $uStmt->fetchColumn();
+            if ($userEmail === false) {
+                jsonError('User not found.', 404);
+            }
+            $profile = ensureBusinessProfile($userId, (string) $userEmail);
+            $slug = !empty($profile['preview_slug'])
+                ? (string) $profile['preview_slug']
+                : buildSandboxSlug((string) ($profile['business_name'] ?? ''), $userId);
+
+            $result = generateSandboxFromProfile($profile, $userId, $slug);
+
+            if (isCloudflareConfigured()) {
+                $cfg = getSandboxConfig();
+                $localDir = $cfg['root'] . '/' . $slug;
+                $cfResult = cfDeployDirectory($localDir, $slug);
+                removeSandboxSite($slug);
+                $result = array_merge($result, $cfResult);
+            }
+
+            $pdo->prepare(
+                'UPDATE business_profiles SET preview_url = ?, preview_slug = ?, preview_deployed_at = NOW() WHERE id = ?'
+            )->execute([$result['preview_url'], $result['preview_slug'], (int) $profile['id']]);
+
+            $targetLabel = ($result['provider'] ?? 'local') === 'cloudflare_pages' ? 'Cloudflare Pages' : 'sandbox';
+            jsonResponse(array_merge($result, [
+                'message' => "Demo landing page generated and published to {$targetLabel}!",
+            ]));
+        }
+
+        // Remove / unpublish a client's static sandbox preview
+        if ($method === 'DELETE' && preg_match('#^/admin/users/(\d+)/sandbox$#', $route, $m)) {
+            ensureSandboxColumns();
+            $userId = (int) $m[1];
+            $stmt = $pdo->prepare('SELECT id, preview_slug FROM business_profiles WHERE user_id = ? LIMIT 1');
+            $stmt->execute([$userId]);
+            $profile = $stmt->fetch();
+            if ($profile) {
+                if (!empty($profile['preview_slug'])) {
+                    $pSlug = (string) $profile['preview_slug'];
+                    removeSandboxSite($pSlug);
+                    if (isCloudflareConfigured()) {
+                        cfDeleteProject($pSlug);
+                    }
+                }
+                $pdo->prepare(
+                    'UPDATE business_profiles SET preview_url = NULL, preview_slug = NULL, preview_deployed_at = NULL WHERE id = ?'
+                )->execute([(int) $profile['id']]);
+            }
+            jsonResponse(['message' => 'Sandbox preview unpublished and removed.']);
         }
     }
 
@@ -1221,6 +1363,35 @@ function formatOrderRow(array $row): array
         ], $items),
         'created_at' => $row['created_at'],
     ];
+}
+
+function deployArchiveWithProvider(string $zipFullPath, string $slug): array
+{
+    $result = deployZipToSandbox($zipFullPath, $slug);
+    if (!isCloudflareConfigured()) {
+        $result['provider'] = 'local';
+        return $result;
+    }
+
+    $cfg = getSandboxConfig();
+    $localDir = $cfg['root'] . '/' . $slug;
+    $cfResult = cfDeployDirectory($localDir, $slug);
+    // Clean up local extracted copy since Cloudflare Pages now hosts it
+    removeSandboxSite($slug);
+
+    return array_merge($result, $cfResult);
+}
+
+function ensureSandboxColumns(): void
+{
+    $pdo = db();
+    $col = $pdo->query("SHOW COLUMNS FROM business_profiles LIKE 'preview_url'")->fetch();
+    if (!$col) {
+        $pdo->exec('ALTER TABLE business_profiles
+            ADD COLUMN preview_url VARCHAR(500) NULL AFTER status,
+            ADD COLUMN preview_slug VARCHAR(120) NULL AFTER preview_url,
+            ADD COLUMN preview_deployed_at TIMESTAMP NULL DEFAULT NULL AFTER preview_slug');
+    }
 }
 
 function ensureStripeCustomerColumn(): void

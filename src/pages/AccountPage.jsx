@@ -18,6 +18,8 @@ import {
   CreditCard,
   AlertTriangle,
   X,
+  ExternalLink,
+  Globe,
 } from 'lucide-react';
 import JSZip from 'jszip';
 import { apiClient, formatCurrency } from '../services/api';
@@ -314,6 +316,32 @@ export default function AccountPage() {
             </button>
           </div>
         </div>
+
+        {/* Live Sandbox Preview Banner */}
+        {profile.preview_url && (
+          <div className="mb-6 bg-green-50 border border-green-200 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-green-100 text-green-700 flex items-center justify-center shrink-0">
+                <Globe className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-bold text-green-900">Your Live Sandbox Preview Is Ready!</h2>
+                <p className="text-sm text-green-800/90 mt-0.5 break-all">
+                  {profile.preview_url}
+                </p>
+              </div>
+            </div>
+            <a
+              href={profile.preview_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-2.5 rounded-lg bg-green-600 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-green-700 transition-colors shrink-0"
+            >
+              Open Sandbox Site
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex gap-2 overflow-x-auto pb-2 mb-6 border-b border-border">
