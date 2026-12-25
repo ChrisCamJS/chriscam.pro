@@ -108,3 +108,21 @@ function sendPasswordResetEmail(string $to, string $resetUrl): bool
 
     return sendTransactionalEmail($to, 'Reset Your Password — ChrisCam.pro', $html);
 }
+
+function sendAdminLaunchApprovalEmail(string $clientName, string $clientEmail, string $previewUrl): bool
+{
+    $adminEmail = (string) env('ADMIN_EMAIL', 'chris@maracentral.com');
+    $safeName = htmlspecialchars($clientName ?: 'A client', ENT_QUOTES, 'UTF-8');
+    $safeEmail = htmlspecialchars($clientEmail, ENT_QUOTES, 'UTF-8');
+    $safeUrl = htmlspecialchars($previewUrl, ENT_QUOTES, 'UTF-8');
+    $appUrl = rtrim((string) env('APP_URL', 'https://chriscam.pro'), '/');
+
+    $html = "<div style=\"font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#0f172a\">"
+        . "<h2 style=\"color:#059669\">Client Approved Preview for Launch!</h2>"
+        . "<p><strong>{$safeName}</strong> ({$safeEmail}) clicked <strong>Approve for Launch</strong> on their sandbox preview.</p>"
+        . "<p>Preview URL: <a href=\"{$safeUrl}\">{$safeUrl}</a></p>"
+        . "<p><a href=\"{$appUrl}/admin\" style=\"display:inline-block;background:#0f172a;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;font-weight:700\">Open Admin Dashboard</a></p>"
+        . "</div>";
+
+    return sendTransactionalEmail($adminEmail, "Launch Approved: {$clientName} — ChrisCam.pro", $html, $clientEmail);
+}

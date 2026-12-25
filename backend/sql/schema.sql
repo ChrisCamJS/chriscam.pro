@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS `business_profiles` (
   `contact_email` VARCHAR(190) DEFAULT '',
   `contact_phone` VARCHAR(60) DEFAULT '',
   `notes` TEXT,
-  `status` ENUM('draft', 'submitted', 'approved') NOT NULL DEFAULT 'draft',
+  `status` ENUM('draft', 'submitted', 'approved', 'launched') NOT NULL DEFAULT 'draft',
   `preview_url` VARCHAR(500) NULL,
   `preview_slug` VARCHAR(120) NULL,
   `custom_domain` VARCHAR(255) NULL,

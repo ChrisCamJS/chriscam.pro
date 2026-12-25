@@ -119,6 +119,16 @@ export default function AdminPage() {
     }
   };
 
+  const markLaunched = async (client) => {
+    try {
+      const res = await apiClient.post(`/admin/users/${client.id}/mark-launched`, {});
+      addToast(res.message || 'Marked as launched!', 'success');
+      await loadAll();
+    } catch (err) {
+      addToast(err.message || 'Failed to update launch status.', 'error');
+    }
+  };
+
   const generateDemoSite = async (client) => {
     setGeneratingClientId(client.id);
     try {
@@ -1064,28 +1074,62 @@ export default function AdminPage() {
                               className={`ml-auto text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
                                 cl.profile_status === 'approved'
                                   ? 'bg-green-600 text-white'
+                                  : cl.profile_status === 'launched'
+                                  ? 'bg-blue-600 text-white'
                                   : cl.profile_status === 'submitted'
                                   ? 'bg-amber-100 text-amber-800'
                                   : 'text-primary'
                               }`}
                             >
-                              {cl.profile_status === 'approved' ? 'Approved — Ready to Launch' : cl.profile_status}
+                              {cl.profile_status === 'approved'
+                                ? 'Approved — Ready to Launch'
+                                : cl.profile_status === 'launched'
+                                ? 'Launched Live'
+                                : cl.profile_status}
                             </span>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          disabled={generatingClientId === cl.id}
-                          onClick={() => generateDemoSite(cl)}
-                          className="mt-3 w-full py-2 px-3 rounded-lg bg-primary text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-primary-hover transition-colors disabled:opacity-60"
-                        >
-                          {generatingClientId === cl.id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5" />
-                          )}
-                          {cl.preview_url ? 'Regenerate Demo Site from Profile' : 'Generate Demo Site from Profile'}
-                        </button>
+                        {cl.profile_status === 'approved' && (
+                          <button
+                            type="button"
+                            onClick={() => markLaunched(cl)}
+                            className="mt-2.5 w-full py-2 px-3 rounded-lg bg-green-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-green-700 transition-colors"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Mark as Launched
+                          </button>
+                        )}
+                        <div className="mt-3 flex gap-2">
+                          <button
+                            type="button"
+                            disabled={generatingClientId === cl.id}
+                            onClick={() => generateDemoSite(cl)}
+                            className="flex-1 py-2 px-3 rounded-lg bg-primary text-white text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-primary-hover transition-colors disabled:opacity-60"
+                          >
+                            {generatingClientId === cl.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5" />
+                            )}
+                            {cl.preview_url ? 'Regenerate Demo' : 'Generate Demo'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              apiClient
+                                .download(
+                                  `/admin/users/${cl.id}/download-demo`,
+                                  `${cl.preview_slug || cl.business_name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'demo-site'}.zip`
+                                )
+                                .catch((err) => addToast(err.message || 'Download failed.', 'error'))
+                            }
+                            className="py-2 px-3 rounded-lg border border-border bg-white text-text-main text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-slate-50 transition-colors shrink-0"
+                            title="Download standalone HTML/CSS/assets .zip"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            .ZIP
+                          </button>
+                        </div>
                       </div>
                     )}
                     {cl.preview_url && (

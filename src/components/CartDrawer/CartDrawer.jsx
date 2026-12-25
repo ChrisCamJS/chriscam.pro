@@ -4,16 +4,24 @@ import { Link, useNavigate } from 'react-router-dom';
 import { X, Trash2, Plus, Minus, ShoppingBag, CreditCard, Palette, Loader2 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
+import { useSiteData } from '../../context/SiteDataContext';
 import { useToast } from '../../context/ToastContext';
 import { apiClient, formatCurrency } from '../../services/api';
 import { ServiceIcon } from '../../utils/icons';
 
 export default function CartDrawer() {
-  const { items, isOpen, setIsOpen, updateQuantity, removeItem, subtotalCents, hasRecurring } = useCart();
+  const { items, isOpen, setIsOpen, addItem, updateQuantity, removeItem, subtotalCents, hasRecurring } = useCart();
   const { isAuthenticated } = useAuth();
+  const { services } = useSiteData();
   const { addToast } = useToast();
   const navigate = useNavigate();
   const [checkingOut, setCheckingOut] = useState(false);
+
+  const maintenanceUpsell = !hasRecurring
+    ? services.find(
+        (s) => s.billing_type === 'monthly' && s.is_active !== false && !items.some((it) => it.id === s.id)
+      )
+    : null;
 
   if (!isOpen) return null;
 
@@ -153,6 +161,29 @@ export default function CartDrawer() {
 
         {items.length > 0 && (
           <div className="border-t border-border px-6 py-5 space-y-4 bg-surface">
+            {maintenanceUpsell && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-text-main truncate">
+                    Add {maintenanceUpsell.title}?
+                  </p>
+                  <p className="text-[11px] text-text-muted">
+                    {formatCurrency(maintenanceUpsell.price_cents)}/mo — updates, backups & support.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    addItem(maintenanceUpsell);
+                    addToast(`Added "${maintenanceUpsell.title}" to your cart.`, 'success');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-primary text-white text-xs font-bold hover:bg-primary-hover shrink-0"
+                >
+                  + Add
+                </button>
+              </div>
+            )}
+
             <Link
               to="/account"
               onClick={() => setIsOpen(false)}

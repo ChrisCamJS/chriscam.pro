@@ -347,6 +347,11 @@ export default function AccountPage() {
                         Approved for Launch
                       </span>
                     )}
+                    {profile.status === 'launched' && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-600 text-white">
+                        Launched Live
+                      </span>
+                    )}
                   </h2>
                   <p className="text-sm text-green-800/90 mt-0.5 break-all">
                     {profile.preview_url}
@@ -363,7 +368,7 @@ export default function AccountPage() {
                   Open Sandbox Site
                   <ExternalLink className="w-4 h-4" />
                 </a>
-                {profile.status !== 'approved' && (
+                {profile.status !== 'approved' && profile.status !== 'launched' && (
                   <button
                     type="button"
                     disabled={approvingPreview}
@@ -620,9 +625,13 @@ export default function AccountPage() {
                         onChange={(e) => updateField('layout_style', e.target.value)}
                         className="w-full px-4 py-2.5 rounded-lg border border-border bg-white focus:ring-2 focus:ring-primary outline-none"
                       >
-                        <option value="clean">Clean & Light</option>
+                        <option value="clean">Clean & Light (General)</option>
                         <option value="bold">Bold Gradient Hero</option>
                         <option value="minimal">Minimal & Airy</option>
+                        <option value="contractor">Local Trade / Contractor</option>
+                        <option value="restaurant">Restaurant / Cafe</option>
+                        <option value="startup">SaaS / Tech Startup</option>
+                        <option value="portfolio">Creative / Portfolio</option>
                       </select>
                     </div>
                   </div>
@@ -875,6 +884,10 @@ export default function AccountPage() {
                       <option value="clean">Clean & Light</option>
                       <option value="bold">Bold Gradient</option>
                       <option value="minimal">Minimal</option>
+                      <option value="contractor">Contractor</option>
+                      <option value="restaurant">Restaurant</option>
+                      <option value="startup">SaaS Startup</option>
+                      <option value="portfolio">Portfolio</option>
                     </select>
                   </div>
                 </div>

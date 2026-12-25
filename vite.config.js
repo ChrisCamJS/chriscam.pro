@@ -1,13 +1,24 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  test: {
-    globals: true,             // Allows using describe, it, expect without imports
-    environment: 'jsdom',      // Simulates a browser
-    setupFiles: './src/test/setup.js', // We will create this next
-    css: true,                 // Parses CSS files (useful if classNames matter)
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router-dom'],
+          icons: ['lucide-react', 'react-icons'],
+          jszip: ['jszip'],
+        },
+      },
+    },
   },
-})
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: './src/test/setup.js',
+    css: true,
+  },
+});

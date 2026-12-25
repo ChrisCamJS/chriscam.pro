@@ -459,6 +459,7 @@ try {
         }
         db()->prepare('UPDATE business_profiles SET status = "approved" WHERE id = ?')
             ->execute([(int) $profile['id']]);
+        sendAdminLaunchApprovalEmail((string) $user['name'], (string) $user['email'], (string) $profile['preview_url']);
         $updated = ensureBusinessProfile((int) $user['id'], (string) $user['email']);
         jsonResponse(['profile' => $updated, 'message' => 'Preview approved! We are ready to launch your site.']);
     }
@@ -1407,6 +1408,63 @@ try {
             ]));
         }
 
+        // Download a client's generated demo site as a standalone .zip (index.html + assets/)
+        if ($method === 'GET' && preg_match('#^/admin/users/(\d+)/download-demo$#', $route, $m)) {
+            if (!class_exists('ZipArchive')) {
+                jsonError('PHP ZipArchive extension is not enabled on this server.', 500);
+            }
+            $userId = (int) $m[1];
+            $uStmt = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+            $uStmt->execute([$userId]);
+            $userEmail = $uStmt->fetchColumn();
+            if ($userEmail === false) {
+                jsonError('User not found.', 404);
+            }
+
+            $profile = ensureBusinessProfile($userId, (string) $userEmail);
+            $slug = !empty($profile['preview_slug'])
+                ? (string) $profile['preview_slug']
+                : buildSandboxSlug((string) ($profile['business_name'] ?? ''), $userId);
+
+            // Generate files into a temporary directory
+            $tmpDir = rtrim(sys_get_temp_dir(), "/\\") . '/chriscam_dl_' . bin2hex(random_bytes(6));
+            mkdir($tmpDir, 0755, true);
+            $logoSrc = copyLocalAssetToSandbox((string) ($profile['logo_url'] ?? ''), $tmpDir, 'logo');
+            $heroSrc = copyLocalAssetToSandbox((string) ($profile['hero_image_url'] ?? ''), $tmpDir, 'hero');
+            $html = renderClientLandingHtml($profile, $logoSrc, $heroSrc);
+            file_put_contents($tmpDir . '/index.html', $html);
+
+            $zipPath = $tmpDir . '.zip';
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+                deleteDirectoryRecursive($tmpDir);
+                jsonError('Unable to create ZIP archive.', 500);
+            }
+
+            $iterator = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($tmpDir, FilesystemIterator::SKIP_DOTS)
+            );
+            $baseLen = strlen($tmpDir) + 1;
+            foreach ($iterator as $fileInfo) {
+                if ($fileInfo->isFile()) {
+                    $localName = str_replace('\\', '/', substr($fileInfo->getPathname(), $baseLen));
+                    $zip->addFile($fileInfo->getPathname(), $localName);
+                }
+            }
+            $zip->close();
+            deleteDirectoryRecursive($tmpDir);
+
+            $safeZipName = preg_replace('/[^a-zA-Z0-9._-]/', '_', "{$slug}.zip") ?: 'demo-site.zip';
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="' . $safeZipName . '"');
+            header('Content-Length: ' . filesize($zipPath));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: no-store');
+            readfile($zipPath);
+            @unlink($zipPath);
+            exit;
+        }
+
         // Attach a custom domain to a client's Cloudflare Pages project
         if ($method === 'POST' && preg_match('#^/admin/users/(\d+)/custom-domain$#', $route, $m)) {
             ensureSandboxColumns();
@@ -1455,6 +1513,17 @@ try {
                     ->execute([(int) $profile['id']]);
             }
             jsonResponse(['message' => 'Custom domain removed.']);
+        }
+
+        // Mark an approved client site as launched
+        if ($method === 'POST' && preg_match('#^/admin/users/(\d+)/mark-launched$#', $route, $m)) {
+            $userId = (int) $m[1];
+            $col = $pdo->query("SHOW COLUMNS FROM business_profiles LIKE 'status'")->fetch();
+            if ($col && isset($col['Type']) && !str_contains($col['Type'], "'launched'")) {
+                $pdo->exec("ALTER TABLE business_profiles MODIFY COLUMN status ENUM('draft','submitted','approved','launched') NOT NULL DEFAULT 'draft'");
+            }
+            $pdo->prepare('UPDATE business_profiles SET status = "launched" WHERE user_id = ?')->execute([$userId]);
+            jsonResponse(['message' => 'Marked as launched!']);
         }
 
         // Remove / unpublish a client's static sandbox preview

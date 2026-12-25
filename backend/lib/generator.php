@@ -121,8 +121,18 @@ function renderClientLandingHtml(array $profile, string $logoSrc, string $heroSr
     };
 
     $layoutStyle = (string) ($profile['layout_style'] ?? 'clean');
-    $isBold = $layoutStyle === 'bold';
-    $isMinimal = $layoutStyle === 'minimal';
+    $isBold = in_array($layoutStyle, ['bold', 'startup', 'contractor'], true);
+    $isMinimal = in_array($layoutStyle, ['minimal', 'portfolio'], true);
+    $isRestaurant = $layoutStyle === 'restaurant';
+    $isContractor = $layoutStyle === 'contractor';
+    $isStartup = $layoutStyle === 'startup';
+
+    if ($isRestaurant && $fontPairing === 'modern') {
+        $fontFamily = 'Georgia, Cambria, "Times New Roman", Times, serif';
+    }
+    if ($isStartup && $fontPairing === 'modern') {
+        $fontFamily = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    }
 
     $featuresRaw = (string) ($profile['features_list'] ?? '');
     $features = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $featuresRaw) ?: [])));
@@ -173,12 +183,16 @@ function renderClientLandingHtml(array $profile, string $logoSrc, string $heroSr
         $contactButtons = '<a href="#top" class="btn btn-primary">' . $ctaText . '</a>';
     }
 
-    $navBg = $isBold ? $secondary : '#ffffff';
+    $navBg = $isBold ? $secondary : ($isRestaurant ? '#fffaf0' : '#ffffff');
     $navColor = $isBold ? '#ffffff' : $text;
     $navBorder = $isBold ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.08)';
-    $heroBg = $isBold
-        ? "linear-gradient(135deg, {$secondary} 0%, {$primary} 100%)"
-        : $bg;
+    $heroBg = match (true) {
+        $isContractor => "linear-gradient(125deg, {$secondary} 0%, #1e293b 65%, {$primary} 100%)",
+        $isStartup => "radial-gradient(circle at top right, {$primary}55 0%, {$secondary} 62%)",
+        $isRestaurant => "linear-gradient(180deg, #fffdf8 0%, {$bg} 100%)",
+        $isBold => "linear-gradient(135deg, {$secondary} 0%, {$primary} 100%)",
+        default => $bg,
+    };
     $heroText = $isBold ? '#ffffff' : $text;
     $heroPad = $isMinimal ? '64px 0' : '88px 0';
     $btnPrimaryBg = $isBold ? $accent : $primary;
