@@ -522,6 +522,11 @@ export default function AdminPage() {
                     {stats.open_contacts}
                   </span>
                 )}
+                {t.id === 'clients' && stats?.approved_launches > 0 && (
+                  <span className="ml-1 px-1.5 py-0.5 text-[11px] rounded-full bg-green-600 text-white font-bold">
+                    {stats.approved_launches}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -543,9 +548,14 @@ export default function AdminPage() {
                   { label: 'Paid Revenue', value: formatCurrency(stats.revenue_cents), color: 'text-green-600' },
                   { label: 'Total Orders', value: stats.orders, color: 'text-text-main' },
                   { label: 'Registered Clients', value: stats.users, color: 'text-cyan-600' },
+                  { label: 'Ready to Launch', value: stats.approved_launches || 0, color: 'text-green-600', targetTab: 'clients' },
                   { label: 'Social Links', value: stats.social_links, color: 'text-purple-600' },
                 ].map((card) => (
-                  <div key={card.label} className="bg-surface rounded-xl border border-border p-5 shadow-xs">
+                  <div
+                    key={card.label}
+                    onClick={() => card.targetTab && setTab(card.targetTab)}
+                    className={`bg-surface rounded-xl border border-border p-5 shadow-xs ${card.targetTab ? 'cursor-pointer hover:border-green-400 transition-colors' : ''}`}
+                  >
                     <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">{card.label}</p>
                     <p className={`text-3xl font-extrabold mt-2 ${card.color}`}>{card.value}</p>
                   </div>
@@ -1050,8 +1060,16 @@ export default function AdminPage() {
                               />
                             ))}
                           {cl.profile_status && (
-                            <span className="ml-auto text-xs font-semibold capitalize text-primary">
-                              {cl.profile_status}
+                            <span
+                              className={`ml-auto text-xs font-bold uppercase px-2 py-0.5 rounded-full ${
+                                cl.profile_status === 'approved'
+                                  ? 'bg-green-600 text-white'
+                                  : cl.profile_status === 'submitted'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'text-primary'
+                              }`}
+                            >
+                              {cl.profile_status === 'approved' ? 'Approved — Ready to Launch' : cl.profile_status}
                             </span>
                           )}
                         </div>

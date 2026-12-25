@@ -782,6 +782,7 @@ try {
                 'social_links' => (int) $pdo->query('SELECT COUNT(*) FROM social_links')->fetchColumn(),
                 'open_contacts' => (int) $pdo->query('SELECT COUNT(*) FROM contact_submissions WHERE status = "new"')->fetchColumn(),
                 'users' => (int) $pdo->query('SELECT COUNT(*) FROM users WHERE role = "user"')->fetchColumn(),
+                'approved_launches' => (int) $pdo->query('SELECT COUNT(*) FROM business_profiles WHERE status = "approved"')->fetchColumn(),
                 'orders' => (int) $pdo->query('SELECT COUNT(*) FROM orders')->fetchColumn(),
                 'revenue_cents' => (int) $pdo->query("SELECT COALESCE(SUM(total_cents), 0) FROM orders WHERE status IN ('paid', 'completed')")->fetchColumn(),
             ];
