@@ -128,7 +128,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 1,
     title: 'Marquee Planner',
-    image_url: '/images/marquee.JPG',
+    image_url: '/images/marquee.webp',
     overlay_text: 'React 19 + Headless PHP',
     description: 'A complex dinner and calendar planning application. Integrates with the TMDB API to calculate "watch time" for shows and automatically blocks out calendar slots. Features a veto system and timeline views.',
     tags: [
@@ -142,7 +142,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 2,
     title: 'The Pantry',
-    image_url: '/images/pantry-home-page.JPG',
+    image_url: '/images/pantry-home-page.webp',
     overlay_text: 'Full Stack PHP',
     description: 'A robust nutritional ecosystem. Features a custom "Remix" recipe system, automated macro/micro calculations, and a secure admin portal for content moderation.',
     tags: [
@@ -156,7 +156,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 3,
     title: 'Hilltop Welding & Maintenance',
-    image_url: '/images/hilltop.JPG',
+    image_url: '/images/hilltop.webp',
     overlay_text: 'PHP + Tailwind (Build)',
     description: 'A full-service digital transformation for a local Ohio Valley business. Features a mobile-optimized responsive design, custom branding, and a high-performance CSS build for lightning-fast load times.',
     tags: [
@@ -170,7 +170,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 4,
     title: 'Photos UI & API',
-    image_url: '/images/mara-central-api-image1.JPG',
+    image_url: '/images/mara-central-api-image1.webp',
     overlay_text: 'React 19 + REST API',
     description: 'A decoupled photography platform. A custom PHP REST API serves JSON envelopes with metadata, consumed by a React 19 frontend with custom hooks.',
     tags: [
@@ -183,7 +183,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 5,
     title: 'Custom React Portfolio Gallery',
-    image_url: '/images/tier1-portfolio1.JPG',
+    image_url: '/images/tier1-portfolio1.webp',
     overlay_text: 'React SPA + Upwork Package',
     description: 'A premium, lightning-fast React portfolio designed specifically for artists, writers, and creatives. This is my flagship Tier One package, currently available for commission on Upwork.',
     tags: [
@@ -197,7 +197,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 6,
     title: 'Wellness Dashboard',
-    image_url: '/images/wellness-calculator.JPG',
+    image_url: '/images/wellness-calculator.webp',
     overlay_text: 'PHP + Math Logic',
     description: 'A health tracking suite featuring a BMI Calculator, Caloric Needs Engine (calculating BMR & TDEE), and a custom Macronutrient Planner.',
     tags: [
@@ -210,7 +210,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 7,
     title: 'Sketchy',
-    image_url: '/images/sketchy.JPG',
+    image_url: '/images/sketchy.webp',
     overlay_text: 'React + Canvas API',
     description: 'A browser-based drawing application using the HTML5 Canvas API. Users can draw, save sketches as images, and utilize template backgrounds.',
     tags: [
@@ -223,7 +223,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 8,
     title: 'Podcast Platform',
-    image_url: '/images/ce1.JPG',
+    image_url: '/images/ce1.webp',
     overlay_text: 'PHP + MySQL',
     description: 'Official website for the podcast. Built with a custom PHP/MySQL backend to manage episodes, show notes, and RSS feeds.',
     tags: [
@@ -236,7 +236,7 @@ export const DEFAULT_PORTFOLIO = [
   {
     id: 9,
     title: "Ruby Roo's BBQ",
-    image_url: '/images/ruby-roos.JPG',
+    image_url: '/images/ruby-roos.webp',
     overlay_text: 'React + CSS Themes',
     description: 'A themed restaurant website featuring a custom dark/light mode toggle and responsive menu layouts.',
     tags: [

@@ -25,6 +25,10 @@ export default function Portfolio() {
                 <img
                   src={project.image_url}
                   alt={project.title}
+                  width="800"
+                  height="400"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover transform group-hover:scale-110 transition duration-500"
                 />
                 {project.overlay_text && (

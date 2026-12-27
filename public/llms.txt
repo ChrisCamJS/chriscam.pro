@@ -1,0 +1,34 @@
+# ChrisCam.pro
+
+> Web development portfolio and e-commerce service store for Chris Cameron, a Meta & Google Certified Software Engineer specializing in high-performance React frontends and headless PHP/MySQL architectures.
+
+## Navigation
+- [Home](https://chriscam.pro/): Overview, services, portfolio, and contact form.
+- [Services & Pricing](https://chriscam.pro/#services): Browse fixed-price web development packages and request custom quotes.
+- [Featured Work](https://chriscam.pro/#projects): Live portfolio of React, PHP, MySQL, and API projects.
+- [Contact](https://chriscam.pro/#contact): Project inquiry and custom quote form.
+- [Client Portal Login](https://chriscam.pro/login): Sign in or register to order services and upload branding assets.
+- [Client Account](https://chriscam.pro/account): Manage orders, subscriptions, branding details, and live demo previews.
+
+## Services
+- Site Audit & Consultation ($49, one-time)
+- Single-Page Landing Site ($99, one-time)
+- Personal Portfolio / Blog ($299, one-time)
+- React Frontend Migration ($499, one-time)
+- AI & API Integrations ($599, one-time)
+- E-Commerce Setup ($799, one-time)
+- Headless Architecture ($999, one-time)
+- Full-Stack Web App ($1,499, one-time)
+- Ongoing Maintenance ($99/mo, monthly subscription)
+- The Enterprise Solution (Custom Quote)
+
+## Featured Portfolio
+- [Marquee Planner](https://marquee.chrisandemmashow.com): React 19 + Headless PHP dinner and calendar planner using the TMDB API.
+- [The Pantry](https://pantry.chrisandemmashow.com): Full-stack PHP/MySQL nutritional ecosystem and recipe remixer.
+- [Hilltop Welding & Maintenance](https://hilltopweldingandmaintenancellc.com): Mobile-optimized business site built with PHP and Tailwind CSS.
+- [Photos UI & API](https://photos.maracentral.com): Decoupled React 19 frontend consuming a custom PHP REST API.
+- [Custom React Portfolio Gallery](https://tier-one.maracentral.com): Flagship React SPA portfolio template.
+- [Wellness Dashboard](https://wellness.chrisandemmashow.com): PHP health suite with BMI, BMR/TDEE, and macro calculators.
+- [Sketchy](https://sketchy.maracentral.com): Browser-based drawing app built with React and HTML5 Canvas API.
+- [Podcast Platform](https://chrisandemmashow.com): Custom PHP/MySQL platform for episodes, show notes, and RSS feeds.
+- [Ruby Roo's BBQ](https://bbq.maracentral.com): Themed restaurant site with dark/light mode and responsive menus.

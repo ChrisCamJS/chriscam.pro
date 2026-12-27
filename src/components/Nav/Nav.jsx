@@ -93,7 +93,7 @@ export default function Nav() {
             {isAdmin && (
               <Link
                 to="/admin"
-                className="flex items-center gap-1.5 text-sm font-semibold text-amber-600 hover:text-amber-700 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 transition-colors"
+                className="flex items-center gap-1.5 text-sm font-semibold text-amber-800 hover:text-amber-900 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 transition-colors"
               >
                 <ShieldCheck className="w-4 h-4" />
                 Admin

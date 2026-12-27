@@ -63,7 +63,7 @@ export default function Services() {
                     <button
                       type="button"
                       onClick={scrollToContact}
-                      className="w-full sm:w-auto px-7 py-3 rounded-xl bg-orange-500 text-white font-bold flex items-center justify-center gap-2 hover:bg-orange-600 transition-colors shadow-md"
+                      className="w-full sm:w-auto px-7 py-3 rounded-xl bg-orange-700 text-white font-bold flex items-center justify-center gap-2 hover:bg-orange-800 transition-colors shadow-md"
                     >
                       <MessageSquare className="w-4 h-4" />
                       Request Quote

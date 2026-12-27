@@ -46,7 +46,7 @@ export default function Footer() {
               Built with <span className="text-cyan-400 font-semibold">React 19</span> &{' '}
               <span className="text-teal-400 font-semibold">Tailwind v4</span>
             </p>
-            <Link to="/admin" className="text-slate-600 hover:text-slate-300 transition-colors">
+            <Link to="/admin" className="text-slate-400 hover:text-white transition-colors">
               Admin
             </Link>
           </div>

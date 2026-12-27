@@ -19,7 +19,7 @@ export default function Hero() {
             </div>
             
             <h1 className="text-5xl lg:text-7xl font-bold text-text-main tracking-tight mb-6 leading-tight">
-              Building digital <span className="text-orange-500">solutions</span> that scale.
+              Building digital <span className="text-orange-600">solutions</span> that scale.
             </h1>
             
             <p className="text-lg lg:text-xl text-text-muted mb-10 leading-relaxed max-w-2xl mx-auto lg:mx-0">
@@ -53,8 +53,11 @@ export default function Hero() {
             {/* Image Container with a slight rotation that straightens out when hovered */}
             <div className="relative rounded-2xl overflow-hidden shadow-2xl border-4 border-white transform lg:rotate-2 hover:rotate-0 transition-transform duration-500">
               <img 
-                src="/images/myself3.jpg" 
+                src="/images/myself3.webp" 
                 alt="Chris Cameron" 
+                width="600"
+                height="839"
+                fetchPriority="high"
                 className="w-full h-auto object-cover"
               />
               {/* Subtle dark gradient at the bottom for a premium studio feel */}
